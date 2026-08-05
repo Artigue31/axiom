@@ -60,7 +60,7 @@ jobs:
           else
             cp target/release/axiom "dist/axiom-${{ matrix.os }}${suffix}"
           fi
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: axiom-${{ matrix.os }}-${{ matrix.features == '' && 'default' || matrix.features }}
           path: dist/
@@ -86,7 +86,7 @@ jobs:
           else
             cargo cyclonedx --format json --all --describe binaries --features ${{ matrix.features }} --override-filename "axiom-sbom-${label//,/-}"
           fi
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: sbom-${{ matrix.features == '' && 'default' || matrix.features }}
           path: "*.cdx.json"
