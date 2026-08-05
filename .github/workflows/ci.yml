@@ -11,7 +11,7 @@ jobs:
     name: Unused dependency scan (cargo machete)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Downloads a prebuilt binary rather than compiling from source
       # (~30-60s locally). This is exactly the tool that found `log` (a
       # declared dependency with zero usage anywhere in src/ — this
@@ -30,7 +30,7 @@ jobs:
       checks: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # rustsec/audit-check ships a prebuilt cargo-audit binary rather than
       # compiling one from source on every run (~1m40s locally). Fails only
       # on a real vulnerability advisory, same as cargo-audit's own default —
@@ -55,7 +55,7 @@ jobs:
         # gpu excluded here too (not --all-features): cust needs a CUDA
         # toolkit to link against, same reason the test job excludes it.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -94,7 +94,7 @@ jobs:
         # crate in the first place — gpu is exercised locally on real
         # hardware instead (see README's "Release verification").
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: cargo test
@@ -118,7 +118,7 @@ jobs:
       matrix:
         target: [fuzz_parse, fuzz_typecheck, fuzz_execute]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@nightly
       - uses: Swatinem/rust-cache@v2
         with:
@@ -157,7 +157,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         features: ["", "quantum,jit"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       # Continuously enforces the claim in PROVENANCE.md: two from-scratch
       # release builds of the same source must be byte-for-byte identical.
