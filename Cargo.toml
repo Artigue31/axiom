@@ -31,7 +31,7 @@ rand = "0.8"
 # quantum.rs's disconnection — this one a tool catches in seconds that a
 # source read easily misses, since nothing about an unused *direct*
 # dependency shows up in a `grep` for the crate's own module names.
-env_logger = "0.10"
+env_logger = "0.11"
 
 # Options
 cust = { version = "0.3.2", optional = true }
