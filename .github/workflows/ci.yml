@@ -1,0 +1,189 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  unused-deps:
+    name: Unused dependency scan (cargo machete)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Downloads a prebuilt binary rather than compiling from source
+      # (~30-60s locally). This is exactly the tool that found `log` (a
+      # declared dependency with zero usage anywhere in src/ — this
+      # codebase logs via println!/eprintln!, never log::info!/warn!) in
+      # seconds, the same "declared but unused" pattern that took a manual
+      # source read to find for `cranelift` and `quantum.rs`'s
+      # disconnection. Continuous here so the next one doesn't wait for
+      # someone to notice by hand.
+      - uses: bnjbvr/cargo-machete@v0.9.2
+
+  audit:
+    name: Vulnerability scan (cargo audit)
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      checks: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      # rustsec/audit-check ships a prebuilt cargo-audit binary rather than
+      # compiling one from source on every run (~1m40s locally). Fails only
+      # on a real vulnerability advisory, same as cargo-audit's own default —
+      # "unmaintained"/"unsound" informational advisories are reported, not
+      # blocking (see PROVENANCE.md's Claim 5 for the one vulnerability this
+      # already found and fixed, and the three known, accepted, informational
+      # warnings that remain). On a PR from a fork, GITHUB_TOKEN can't create
+      # checks/issues, so the action falls back to printing advisories to
+      # stdout instead of annotating — a known, documented limitation of the
+      # action itself, not something to route around here.
+      - uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  clippy:
+    name: Clippy (${{ matrix.features }}, zero warnings)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        features: ["", "quantum,jit"]
+        # gpu excluded here too (not --all-features): cust needs a CUDA
+        # toolkit to link against, same reason the test job excludes it.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      # -D warnings makes this a real gate, not advisory: a clean codebase
+      # (verified locally — 30 warnings found and fixed, all style-level,
+      # none correctness lints) stays clean instead of silently drifting.
+      #
+      # --all-targets (tests/benches/examples, not just lib+bin) was missing
+      # here from when this job was first added (0.5.13) until a fresh
+      # PROVENANCE.md/CI audit found the gap: every round since 0.5.25 has
+      # been running `clippy --all-targets -D warnings` locally specifically
+      # *because* this job didn't, and 0.5.25 explicitly found 3 warnings
+      # that had been sitting invisibly under the untested targets as a
+      # result. Closing that gap for real instead of continuing to
+      # compensate for it by hand every round.
+      - name: cargo clippy
+        run: |
+          if [ -z "${{ matrix.features }}" ]; then
+            cargo clippy --all-targets -- -D warnings
+          else
+            cargo clippy --all-targets --features ${{ matrix.features }} -- -D warnings
+          fi
+
+  test:
+    name: Test (${{ matrix.features }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        features: ["", "quantum,jit"]
+        # `gpu` is deliberately excluded here: `cust` needs a CUDA toolkit to
+        # link against, which hosted CI runners don't have. build.rs already
+        # falls back to CPU math at runtime when nvcc is missing (see
+        # PERF_GUIDE.md), but that's a runtime fallback, not a way to link the
+        # crate in the first place — gpu is exercised locally on real
+        # hardware instead (see README's "Release verification").
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo test
+        run: |
+          if [ -z "${{ matrix.features }}" ]; then
+            cargo test --release
+          else
+            cargo test --release --features ${{ matrix.features }}
+          fi
+      - name: axiom doctor sanity check
+        if: matrix.features == ''
+        run: |
+          cargo run --release -- doctor examples/flagship_showcase.ax
+          cargo run --release -- check examples/flagship_showcase.ax
+
+  fuzz-smoke:
+    name: Fuzz smoke (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [fuzz_parse, fuzz_typecheck, fuzz_execute]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            fuzz -> target
+      - name: install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: fuzz ${{ matrix.target }} for 120s
+        # A short, time-boxed run on every push/PR, not a substitute for the
+        # longer local soaks described in FUZZING.md — this is the "continuous"
+        # half of continuous fuzzing: regressions get caught immediately
+        # instead of only when someone remembers to fuzz locally.
+        #
+        # `fuzz/corpus/<target>` (first positional) is libFuzzer's own
+        # writable scratch corpus, ephemeral on this runner. `fuzz/seeds`
+        # (second) is read-only extra seed input — passing only the seeds
+        # dir with no scratch dir first would make libFuzzer treat it as the
+        # writable one and dump generated files into the committed directory.
+        run: |
+          mkdir -p fuzz/corpus/${{ matrix.target }}
+          cargo +nightly fuzz run ${{ matrix.target }} -- -max_total_time=120 fuzz/corpus/${{ matrix.target }} fuzz/seeds
+      - name: upload crash artifact
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}/
+
+  reproducible-build:
+    name: Reproducible build (${{ matrix.os }}, ${{ matrix.features }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        features: ["", "quantum,jit"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # Continuously enforces the claim in PROVENANCE.md: two from-scratch
+      # release builds of the same source must be byte-for-byte identical.
+      # `cargo clean` between builds is deliberate — this must hold from an
+      # empty target/, not just re-link the same cached object files.
+      - name: build 1
+        shell: bash
+        run: |
+          cargo clean
+          if [ -z "${{ matrix.features }}" ]; then cargo build --release; else cargo build --release --features ${{ matrix.features }}; fi
+          mkdir -p /tmp/repro
+          if [ -f target/release/axiom.exe ]; then cp target/release/axiom.exe /tmp/repro/build1; else cp target/release/axiom /tmp/repro/build1; fi
+      - name: build 2
+        shell: bash
+        run: |
+          cargo clean
+          if [ -z "${{ matrix.features }}" ]; then cargo build --release; else cargo build --release --features ${{ matrix.features }}; fi
+          if [ -f target/release/axiom.exe ]; then cp target/release/axiom.exe /tmp/repro/build2; else cp target/release/axiom /tmp/repro/build2; fi
+      - name: compare
+        shell: bash
+        run: |
+          h1=$(sha256sum /tmp/repro/build1 | cut -d' ' -f1)
+          h2=$(sha256sum /tmp/repro/build2 | cut -d' ' -f1)
+          echo "build 1: $h1"
+          echo "build 2: $h2"
+          if [ "$h1" != "$h2" ]; then
+            echo "::error::release build is not reproducible on ${{ matrix.os }} (features: ${{ matrix.features }})"
+            exit 1
+          fi

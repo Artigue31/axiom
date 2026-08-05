@@ -1,0 +1,60 @@
+stratum Sensor
+with period 200 ms
+output telemetry: number
+{
+    let value = 0
+    value = value + 3
+    send value to telemetry
+}
+
+stratum Analyzer
+with period 200 ms
+input telemetry: number
+output alerts: string
+output score: number
+{
+    // `bounded` is recomputed every cycle, so it is declared with a constant and
+    // re-assigned: a top-level `let` would freeze it on the first cycle's value.
+    let current = 0
+    let bounded = 0
+    receive current from telemetry
+    bounded = clamp(current, 0, 100)
+    send bounded to score
+
+    if channel_has_data("telemetry") == true {
+        send "telemetry_seen" to alerts
+    }
+
+    print cycle_count()
+    print bounded
+}
+
+stratum ControlPlane
+with period 200 ms
+input alerts: string
+input score: number
+output actions: string
+{
+    let latest_alert = "none"
+    let latest_score = 0
+    receive latest_alert from alerts
+    receive latest_score from score
+
+    if latest_score > 20 {
+        send "scale_up" to actions
+    }
+
+    print restart_policy_name()
+    print observability_enabled()
+    print latest_alert
+}
+
+stratum Executor
+with period 200 ms
+input actions: string
+{
+    let action = "idle"
+    receive action from actions
+    print action
+    print timeout_enabled()
+}

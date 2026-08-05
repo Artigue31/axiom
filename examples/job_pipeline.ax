@@ -1,0 +1,71 @@
+// A realistic-shaped job pipeline: a dispatcher hands off work over a real
+// TLS-encrypted tcp:// connection (see SECURITY.md for exactly what that
+// does and doesn't guarantee) to a worker pool that processes each job
+// concurrently via spawn, a batch validator that exercises parfor, and a
+// reporter that deliberately fails on a cadence to demonstrate real
+// supervision recovering it -- not just a health-check message pattern.
+
+stratum Dispatcher
+with target distributed
+with period 300 ms
+output tcp://127.0.0.1:7501/jobs: number
+{
+    let next_id = 0
+    next_id = next_id + 1
+    send next_id to tcp://127.0.0.1:7501/jobs
+    print next_id
+}
+
+stratum WorkerPool
+with target distributed
+with period 300 ms
+input tcp://0.0.0.0:7501/jobs: number
+output results: number
+{
+    let job_id = 0
+    receive job_id from tcp://0.0.0.0:7501/jobs
+
+    // 0 is the channel's type default when nothing has arrived yet this
+    // cycle (receive never blocks) -- not a real job id.
+    if job_id > 0 {
+        spawn {
+            let doubled = job_id * 2
+            send doubled to results
+        }
+    }
+
+    print active_spawns()
+}
+
+stratum BatchValidator
+with period 600 ms
+{
+    parfor i in 0..50 {
+        print i
+    }
+    print "batch_validated"
+}
+
+stratum Reporter
+with period 300 ms
+input results: number keep_latest
+{
+    let latest = 0
+    let checkpoint = [1, 2, 3]
+    let countdown = 7
+    receive latest from results
+
+    // Deliberately fails every 7th cycle by indexing past the end of a
+    // 3-element list -- a genuine runtime error, not a simulated one. The
+    // default restart policy (OnError) recovers the stratum on its own;
+    // restart_count() below shows that actually happening. No modulo
+    // operator exists, so a persistent countdown does the same job.
+    countdown = countdown - 1
+    if countdown <= 0 {
+        countdown = 7
+        print checkpoint[9]
+    }
+
+    print latest
+    print restart_count()
+}

@@ -1,0 +1,10 @@
+stratum QuantumWatch
+with target quantum
+{
+    let pair = bell_pair()
+    let left = pair[0]
+    let probs = qubit_probabilities(left)
+    let size = qubit_register_size(left)
+    print size
+    print probs
+}

@@ -1,0 +1,15 @@
+fn add(a: number, b: number) -> number {
+    let c = a + b
+    print c
+    c
+}
+
+stratum Test {
+    with period 1000 ms
+    {
+        let x = 5
+        let y = 3
+        let z = add(x, y)
+        print z
+    }
+}

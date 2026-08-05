@@ -1,0 +1,174 @@
+// A monitoring/alerting pipeline built by hand, end to end, the way a real
+// user would: two simulated services report a structured reading over
+// local channels (one of them rate-mismatched, requiring `keep_latest`), an
+// aggregator keeps a rolling average of each and forwards a combined health
+// score to a remote alerting stratum over a real tcp:// connection, and an
+// independent batch-audit stratum scans a fixed threshold table with
+// `parfor` on its own schedule. See CHANGELOG.md (0.5.44) for the frozen-let
+// doctor gap this exercise found and fixed.
+
+struct Reading {
+    latency: number,
+    faulted: bool
+}
+
+stratum ServiceA
+with period 80 ms
+output service_a_reading: Reading keep_latest
+{
+    let tick = 0
+    tick = tick + 1
+
+    // Fixed-size "calibration" probe -- occasionally reads past its bounds
+    // to simulate a genuine service fault (an out-of-range diagnostic
+    // read), exercising real supervision/restart rather than a fabricated
+    // boolean "error" flag with no runtime consequence. Deliberately
+    // unguarded (no bounds check before indexing): this is meant to crash
+    // the cycle and let `RestartPolicy::OnError` (the default) actually
+    // recover it. Restart resets `tick` back to 0, so the fault recurs on a
+    // real cadence rather than firing once.
+    // No modulo operator exists, so a persistent cursor with a manual
+    // wraparound cycles through the calibration table's 3 real indices
+    // (1, 2, 0, 1, 2, 0, ...) instead of reading index 0 forever.
+    let calibration = [10, 20, 30]
+    let cursor = 0
+    cursor = cursor + 1
+    if cursor >= 3 {
+        cursor = 0
+    }
+    let probe_index = 0
+    probe_index = cursor
+    if tick == 6 {
+        probe_index = 5
+    }
+    let probe = 0
+    probe = calibration[probe_index]
+
+    // A top-level `let` is persistent state, evaluated once at startup and
+    // never re-run (SPEC.md, "State model") -- `r` has to be declared with
+    // constants and reassigned with `=`, not re-declared with `let`, or it
+    // freezes at its first-cycle value forever (`axiom doctor` now catches
+    // this even for a struct literal, not just a plain number). `faulted`
+    // here is an independent soft-signal (unusually high latency), separate
+    // from the hard crash above -- if the cycle crashes, this line never
+    // runs at all, which is itself an honest signal (no fresh reading this
+    // cycle) rather than something that needs its own flag.
+    let base_latency = 20
+    let latency_val = 0
+    latency_val = base_latency + probe
+    let faulted = false
+    faulted = latency_val > 45
+    // (30, 40, 50 cycling means this is true roughly one cycle in three.)
+
+    let r = Reading { latency: 0, faulted: false }
+    r = Reading { latency: latency_val, faulted: faulted }
+    send r to service_a_reading
+}
+
+stratum ServiceB
+with period 40 ms
+output service_b_reading: Reading keep_latest
+{
+    let tick = 0
+    tick = tick + 1
+    let r = Reading { latency: 0, faulted: false }
+    r = Reading { latency: 15 + tick, faulted: false }
+    send r to service_b_reading
+}
+
+stratum Aggregator
+with target distributed
+with period 160 ms
+input service_a_reading: Reading keep_latest
+input service_b_reading: Reading keep_latest
+output tcp://127.0.0.1:7701/health: number
+{
+    // Manual 3-sample sliding window per service (Axiom has no list
+    // append/grow builtin as of this build -- `list + element` is rejected
+    // with "Arithmetic operations require numbers" -- so a rolling window
+    // has to be a fixed set of persistent scalars, shifted by hand).
+    let a_w0 = 0
+    let a_w1 = 0
+    let a_w2 = 0
+    let b_w0 = 0
+    let b_w1 = 0
+    let b_w2 = 0
+
+    let a_reading = Reading { latency: 0, faulted: false }
+    let b_reading = Reading { latency: 0, faulted: false }
+    receive a_reading from service_a_reading
+    receive b_reading from service_b_reading
+
+    a_w0 = a_w1
+    a_w1 = a_w2
+    a_w2 = a_reading.latency
+    b_w0 = b_w1
+    b_w1 = b_w2
+    b_w2 = b_reading.latency
+
+    let a_avg = 0
+    let b_avg = 0
+    let combined = 0
+    a_avg = (a_w0 + a_w1 + a_w2) / 3
+    b_avg = (b_w0 + b_w1 + b_w2) / 3
+    combined = (a_avg + b_avg) / 2
+
+    send combined to tcp://127.0.0.1:7701/health
+
+    spawn {
+        // Fire-and-forget snapshot "export" -- doesn't block the
+        // aggregator's own cycle.
+        print combined
+        if a_reading.faulted {
+            print "service_a reported faulted"
+        }
+    }
+}
+
+stratum Alerting
+with target distributed
+with period 160 ms
+input tcp://0.0.0.0:7701/health: number
+{
+    // Hysteresis: only send an alert on the transition into an unhealthy
+    // state, and only send a recovery notice on the transition back out --
+    // not every cycle while the condition holds.
+    let alerting = false
+    let score = 0
+    receive score from tcp://0.0.0.0:7701/health
+
+    if score > 40 {
+        if alerting == false {
+            print "ALERT: health_score high"
+            alerting = true
+        }
+    }
+    if score <= 40 {
+        if alerting == true {
+            print "RECOVERED: health_score normal"
+            alerting = false
+        }
+    }
+
+    print restart_count()
+    print failure_count()
+}
+
+stratum BatchAudit
+with period 300 ms
+{
+    // Independent of the live pipeline: scans a fixed calibration/threshold
+    // table in parallel every cycle. `parfor` bodies are pure (no send,
+    // receive, spawn, or set_target), so this is a self-contained batch
+    // check rather than something feeding back into the pipeline's state.
+    let samples = [12, 45, 8, 60, 33, 71, 5]
+    let threshold = 40
+
+    parfor i in 0..7 {
+        let v = samples[i]
+        if v > threshold {
+            print v
+        }
+    }
+    print "batch_audit_done"
+}

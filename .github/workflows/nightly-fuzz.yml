@@ -1,0 +1,64 @@
+name: Nightly deep fuzz
+
+# No permissions declared here before this audit meant this workflow ran on
+# whatever the repository/org's default GITHUB_TOKEN permissions happened to
+# be — never verified to actually be read-only, just assumed. This job only
+# checks out the repo and (on failure) uploads a crash artifact, neither of
+# which needs write access to the repo contents, so pin it down explicitly
+# rather than inherit a default that could silently be broader.
+permissions:
+  contents: read
+
+on:
+  schedule:
+    # 03:17 UTC daily — off the hour, avoiding the stampede of jobs scheduled
+    # at exactly midnight/on-the-hour across all of GitHub Actions.
+    - cron: '17 3 * * *'
+  workflow_dispatch: {}
+
+jobs:
+  deep-fuzz:
+    name: Deep fuzz (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    # The fuzz run itself is bounded by -max_total_time=1200 (20 minutes,
+    # below) but nothing bounded the job as a whole before this: checkout,
+    # toolchain install, cache restore, and `cargo install cargo-fuzz`
+    # (compiled from source on a cache miss, not a prebuilt binary) all ran
+    # under GitHub's default 360-minute job ceiling. A stuck registry or
+    # cache-restore hang would have silently burned up to 6 hours of Actions
+    # minutes, once per target, before anyone noticed — a generous but
+    # concrete cap catches that fast instead.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [fuzz_parse, fuzz_typecheck, fuzz_execute]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # dtolnay/rust-toolchain is deliberately left on its branch ref, not
+      # pinned to a commit SHA — see release.yml's identical comment on the
+      # same action for why (it's the intended usage, not an oversight).
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2 (2.9.1)
+        with:
+          workspaces: |
+            . -> target
+            fuzz -> target
+      - name: install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: fuzz ${{ matrix.target }} for 20 minutes
+        # ci.yml's fuzz-smoke job runs 120s/PR — a floor that catches
+        # regressions immediately, not a soak. This is the soak: the same
+        # scale (minutes, not seconds) as the local runs in FUZZING.md that
+        # actually found the four real bugs documented there. Once a day,
+        # not per-PR, because 20 minutes x 3 targets isn't something every
+        # push should wait on.
+        run: |
+          mkdir -p fuzz/corpus/${{ matrix.target }}
+          cargo +nightly fuzz run ${{ matrix.target }} -- -max_total_time=1200 fuzz/corpus/${{ matrix.target }} fuzz/seeds
+      - name: upload crash artifact
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nightly-crash-${{ matrix.target }}-${{ github.run_id }}
+          path: fuzz/artifacts/${{ matrix.target }}/

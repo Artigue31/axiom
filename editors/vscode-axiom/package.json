@@ -1,0 +1,29 @@
+{
+  "name": "vscode-axiom",
+  "displayName": "Axiom",
+  "description": "Syntax highlighting for the Axiom reactive orchestration language (.ax files)",
+  "version": "0.1.0",
+  "publisher": "axiom-lang",
+  "private": true,
+  "engines": {
+    "vscode": "^1.60.0"
+  },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "axiom",
+        "aliases": ["Axiom", "axiom"],
+        "extensions": [".ax"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "axiom",
+        "scopeName": "source.axiom",
+        "path": "./syntaxes/axiom.tmLanguage.json"
+      }
+    ]
+  }
+}

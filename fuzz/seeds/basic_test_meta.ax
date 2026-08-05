@@ -1,0 +1,13 @@
+stratum Adaptive {
+    with period 500 ms
+    {
+        let x = 0
+        x = x + 1
+        print x
+
+        meta when x > 10 rewrite {
+            set_period 1000
+            print "slowing down"
+        }
+    }
+}

@@ -1,0 +1,26 @@
+fn fused_step(a: number, b: number, c: number) -> number {
+    let mixed = a * b + c
+    let bounded = max(mixed, a)
+    bounded
+}
+
+fn accumulate(limit: number, step: number) -> number {
+    let i = 0
+    let acc = 0
+    while i < limit {
+        acc = acc + step
+        i = i + 1
+    }
+    return acc
+}
+
+stratum HotLoop
+with period 1000 ms
+output score: number
+{
+    let score = fused_step(3, 7, 11)
+    let total = accumulate(5, 2)
+    send (score + total) to score
+    print score
+    print total
+}

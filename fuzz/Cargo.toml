@@ -1,0 +1,35 @@
+[package]
+name = "axiom-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.axiom]
+path = ".."
+
+[[bin]]
+name = "fuzz_parse"
+path = "fuzz_targets/fuzz_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_typecheck"
+path = "fuzz_targets/fuzz_typecheck.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_execute"
+path = "fuzz_targets/fuzz_execute.rs"
+test = false
+doc = false
+bench = false

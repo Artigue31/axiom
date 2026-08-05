@@ -1,0 +1,24 @@
+stratum Worker
+with period 300 ms
+output health: bool
+{
+    let ok = true
+    send ok to health
+    print cycle_count()
+}
+
+stratum Recovery
+with period 300 ms
+input health: bool
+output commands: string
+{
+    let last = false
+    receive last from health
+
+    if last == false {
+        send "restart_worker" to commands
+    }
+
+    print timeout_enabled()
+    print mailbox_policy_name()
+}

@@ -1,0 +1,6 @@
+stratum Hello {
+    with period 1000 ms
+    {
+        print "Hello, Axiom!"
+    }
+}

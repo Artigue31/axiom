@@ -1,0 +1,155 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch: {}
+
+# No top-level `permissions:` block: a single blanket grant here (the
+# previous version carried contents:write + id-token:write +
+# attestations:write at workflow scope) would hand every job in this
+# workflow all three, even though only one job each actually needs
+# id-token/attestations (provenance) or contents:write (publish) — a
+# straightforward least-privilege violation an auditor would flag on sight.
+# Each job below declares only the permissions its own steps document as
+# required (cross-checked against actions/attest-build-provenance's and
+# softprops/action-gh-release's own README "Permissions" sections, not
+# guessed), so a compromised or buggy step in `build`/`sbom` has a read-only
+# token to work with instead of a token that could push/tag/attest.
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }}, ${{ matrix.features }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        features: ["", "quantum,jit"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # dtolnay/rust-toolchain is deliberately left on its branch ref
+      # (`@stable`/`@nightly` below), not pinned to a commit SHA like every
+      # other action in this file: unlike a normal versioned action, this
+      # one's whole purpose is to always install *whatever Rust currently
+      # calls stable/nightly* without a workflow edit every ~6-week Rust
+      # release — that's the documented, intended usage from its own
+      # maintainer (dtolnay), not an oversight. Pinning it to a SHA would
+      # freeze it to one Rust version and defeat the reason it's used
+      # instead of a hardcoded version number.
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2 (2.9.1)
+      - name: build
+        shell: bash
+        run: |
+          if [ -z "${{ matrix.features }}" ]; then
+            cargo build --release
+          else
+            cargo build --release --features ${{ matrix.features }}
+          fi
+      - name: stage binary
+        shell: bash
+        run: |
+          mkdir -p dist
+          suffix="${{ matrix.features }}"
+          suffix="${suffix:+-${suffix//,/-}}"
+          if [ -f target/release/axiom.exe ]; then
+            cp target/release/axiom.exe "dist/axiom-${{ matrix.os }}${suffix}.exe"
+          else
+            cp target/release/axiom "dist/axiom-${{ matrix.os }}${suffix}"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: axiom-${{ matrix.os }}-${{ matrix.features == '' && 'default' || matrix.features }}
+          path: dist/
+
+  sbom:
+    name: Generate SBOM (${{ matrix.features }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        features: ["", "quantum,jit"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2 (2.9.1)
+      - run: cargo install cargo-cyclonedx --locked
+      - name: generate SBOM
+        run: |
+          label="${{ matrix.features == '' && 'default' || matrix.features }}"
+          if [ -z "${{ matrix.features }}" ]; then
+            cargo cyclonedx --format json --all --describe binaries --override-filename "axiom-sbom-${label//,/-}"
+          else
+            cargo cyclonedx --format json --all --describe binaries --features ${{ matrix.features }} --override-filename "axiom-sbom-${label//,/-}"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sbom-${{ matrix.features == '' && 'default' || matrix.features }}
+          path: "*.cdx.json"
+
+  provenance:
+    name: Attest build provenance
+    needs: build
+    runs-on: ubuntu-latest
+    # id-token (mint the OIDC token for Sigstore signing) + attestations
+    # (persist the attestation) are exactly what actions/attest-build-provenance's
+    # own README "Permissions" section documents as required, plus contents:read
+    # for the checkout-free download-artifact steps below — no broader than that.
+    permissions:
+      id-token: write
+      attestations: write
+      contents: read
+    steps:
+      - name: download all built binaries
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: axiom-*
+          path: dist
+          merge-multiple: true
+      - name: checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+      # Produces a signed, verifiable in-toto/SLSA-style attestation of how
+      # these exact binaries were built (source repo, commit, workflow) via
+      # GitHub's Sigstore-backed attestation service — no secrets to manage,
+      # verifiable independently with `gh attestation verify`. See
+      # PROVENANCE.md for what this does and does not claim.
+      - uses: actions/attest-build-provenance@ef244123eb79f2f7a7e75d99086184180e6d0018 # v1
+        with:
+          subject-path: "dist/*"
+
+  publish:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, sbom, provenance]
+    runs-on: ubuntu-latest
+    # contents:write is exactly what softprops/action-gh-release's own README
+    # "Permissions" section documents as required to create the release —
+    # the only job in this workflow that needs write access to the repo.
+    permissions:
+      contents: write
+    steps:
+      - name: download binaries
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: axiom-*
+          path: dist
+          merge-multiple: true
+      - name: download SBOMs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: sbom-*
+          path: dist
+          merge-multiple: true
+      - name: checksums
+        run: cd dist && sha256sum * > SHA256SUMS
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2 (2.6.2)
+        with:
+          files: dist/*
+          generate_release_notes: true

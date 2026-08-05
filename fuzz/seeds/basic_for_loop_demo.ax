@@ -1,0 +1,14 @@
+// `for` (sequential, ordered) vs `parfor` (concurrent, unordered — see
+// parfor_demo.ax): use `for` whenever iteration order matters or the body
+// touches shared state, since parfor bodies run on separate rayon threads
+// and can't safely accumulate into a variable the way this loop does.
+stratum ForLoopDemo {
+    with period 2000 ms
+    {
+        let total = 0
+        for i in 0..5 {
+            total = total + i
+        }
+        print total
+    }
+}

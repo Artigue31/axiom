@@ -1,0 +1,16 @@
+stratum Producer
+with target distributed
+output tcp://127.0.0.1:7001/tasks: number
+{
+    let tick = 1
+    send tick to tcp://127.0.0.1:7001/tasks
+}
+
+stratum Consumer
+with target distributed
+input tcp://0.0.0.0:7001/tasks: number
+{
+    let task = 0
+    receive task from tcp://0.0.0.0:7001/tasks
+    print task
+}

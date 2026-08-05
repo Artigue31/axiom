@@ -1,0 +1,15 @@
+stratum GpuDemo {
+    with target gpu 0
+    with period 2000 ms
+    {
+        // Identique à gpu_demo.ax, mais en demandant explicitement le device GPU 0
+        // via `with target gpu 0`. Sans CUDA disponible, le runtime bascule sur CPU.
+        let a = [1, 2, 3, 4]
+        let b = [10, 20, 30, 40]
+        let c = []
+
+        gpu_kernel "add_vectors"(a, b, c)
+
+        print c
+    }
+}

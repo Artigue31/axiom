@@ -1,0 +1,10 @@
+# /Brepro tells the MSVC linker to omit the build timestamp it otherwise
+# embeds in the PE header, which otherwise makes two byte-identical-source
+# builds produce different binaries. Confirmed by building twice from a
+# clean target/ and diffing: without this flag the two .exe files differed
+# at the PE COFF header's TimeDateStamp field; with it, identical down to
+# the hash, including from a second checkout at a different absolute path.
+# See PROVENANCE.md. No equivalent is needed for the GNU/lld linkers used on
+# Linux/macOS — they don't embed a build timestamp the same way.
+[target.'cfg(windows)']
+rustflags = ["-C", "link-arg=/Brepro"]

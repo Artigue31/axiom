@@ -1,0 +1,25 @@
+version: 2
+updates:
+  # The main crate's own dependency tree. PROVENANCE.md's SBOM/license audit
+  # (zero copyleft, zero missing metadata) is a snapshot re-checked by hand
+  # when dependencies change, not something Dependabot verifies on its
+  # own — a version bump PR from here should get that re-check before merge,
+  # not be assumed to still hold.
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+
+  # fuzz/ is its own Cargo workspace member (cargo-fuzz's convention), with
+  # its own Cargo.lock — not covered by the root entry above.
+  - package-ecosystem: "cargo"
+    directory: "/fuzz"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

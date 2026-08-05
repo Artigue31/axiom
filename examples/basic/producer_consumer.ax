@@ -1,0 +1,20 @@
+stratum Producer {
+    with period 100 ms
+    output chan: number
+    {
+        let x = 0
+        x = x + 1
+        send x to chan
+    }
+}
+
+stratum Consumer {
+    // Same period as the producer: a slower consumer would let the mailbox grow
+    // until the default DropOldest policy starts discarding messages.
+    with period 100 ms
+    input chan: number
+    {
+        receive y from chan
+        print y
+    }
+}

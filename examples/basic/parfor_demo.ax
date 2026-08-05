@@ -1,0 +1,10 @@
+stratum ParallelDemo {
+    with period 2000 ms
+    {
+        let total = 0
+        parfor i in 1..100 {
+            print i
+        }
+        print "All done"
+    }
+}

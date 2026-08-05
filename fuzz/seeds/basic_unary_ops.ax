@@ -1,0 +1,20 @@
+stratum UnaryOps {
+    with period 1000 ms
+    {
+        let a = -5
+        let b = !true
+        let c = --5
+        let d = !!false
+        let e = !(a > 0)
+        let f = -a - -c
+        if !false {
+            print "unary ok"
+        }
+        print a
+        print b
+        print c
+        print d
+        print e
+        print f
+    }
+}

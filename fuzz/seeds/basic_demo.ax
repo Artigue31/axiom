@@ -1,0 +1,30 @@
+struct Point {
+    x: number,
+    y: number
+}
+
+fn add(a: number, b: number) -> number {
+    a + b
+}
+
+stratum Main {
+    with period 1000 ms
+    {
+        let p = Point { x: 10, y: 20 }
+        print p
+
+        let lst = [1, 2, 3]
+        print lst[1]
+
+        // `try(...)` en position d'expression : renvoie la valeur si tout va bien,
+        // ou le message d'erreur sous forme de texte sinon.
+        let result = try(add(5, 6))
+        print result
+
+        // `try ... catch ... finally { }` en position d'instruction : `catch` fournit
+        // la valeur de repli, et le bloc `finally` s'exécute dans tous les cas.
+        try add(5, 6) catch 0 finally {
+            print "done"
+        }
+    }
+}

@@ -1,0 +1,11 @@
+stratum StringEscapes {
+    with period 1000 ms
+    {
+        let s1 = "she said \"hi\""
+        let s2 = "a\\b"
+        let s3 = "line1\nline2\tend\r"
+        print s1
+        print s2
+        print s3
+    }
+}

@@ -1,0 +1,25 @@
+// The other quantum seeds (basic_quantum_demo.ax, examples_quantum_watchdog.ax)
+// only ever reach quantum syntax through the bell_pair() stdlib helper — none
+// of the 27 seeds exercised the raw gate primitives (Expr::Qubit/Expr::H/
+// Expr::CNOT), each with its own dedicated parser branch in compiler.rs and
+// its own dedicated check_expr arm in type_checker.rs, that a program written
+// directly against qubit()/h()/cnot() actually goes through. Same class of
+// gap 0.5.23 found and closed for unary operators and string escapes: a real
+// disadvantage for a mutational fuzzer trying to discover bugs specific to
+// this code, since none of the existing seeds gave it a byte sequence to
+// mutate from. Verified with `axiom check` and `axiom run` before adding.
+stratum QuantumGates
+with target quantum
+{
+    // cnot() rejects qubits from two independent registers ("cnot currently
+    // requires qubits from the same shared register") — confirmed by trying
+    // qubit()+qubit() first, which fails that check every cycle. bell_pair()
+    // hands back two qubits already sharing one register, satisfying it.
+    let pair = bell_pair()
+    let a = pair[0]
+    let b = pair[1]
+    let spun = h(a)
+    let entangled = cnot(spun, b)
+    let bit = measure(entangled)
+    print bit
+}

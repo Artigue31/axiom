@@ -1,0 +1,17 @@
+stratum Producteur
+with period 500 ms
+output nombres: number
+{
+    let compteur = 0
+    compteur = compteur + 1
+    send compteur to nombres
+}
+
+stratum Lecteur
+with period 1000 ms
+input nombres: number
+{
+    let valeur = 0
+    receive valeur from nombres
+    print valeur
+}

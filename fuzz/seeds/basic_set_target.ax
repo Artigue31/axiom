@@ -1,0 +1,16 @@
+// `set_target` (Stmt::SetTarget) is a real runtime statement — its own parse
+// branch in compiler.rs (parse_set_target), its own check_stmt arm in
+// type_checker.rs (switches current_target for every later statement in the
+// same body), its own execute_statement arm in runtime.rs — used nowhere in
+// examples/ or, until now, fuzz/seeds/: zero seeds gave a mutational fuzzer
+// any byte sequence containing this keyword to work from. Verified with
+// `axiom check` and `axiom run` before adding.
+stratum RetargetDemo
+{
+    let x = 1
+    print x
+    set_target quantum
+    let q = qubit()
+    let bit = measure(q)
+    print bit
+}

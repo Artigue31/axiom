@@ -1,0 +1,196 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Axiom",
+  "scopeName": "source.axiom",
+  "fileTypes": ["ax"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#tcp-url" },
+    { "include": "#numbers" },
+    { "include": "#constants" },
+    { "include": "#stratum-header" },
+    { "include": "#with-clauses" },
+    { "include": "#targets" },
+    { "include": "#mailbox-policies" },
+    { "include": "#types" },
+    { "include": "#control-keywords" },
+    { "include": "#channel-keywords" },
+    { "include": "#declaration-keywords" },
+    { "include": "#quantum-builtins" },
+    { "include": "#stdlib-functions" },
+    { "include": "#function-call" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.axiom",
+          "match": "//.*$"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.axiom",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.axiom", "match": "\\\\." }
+          ]
+        }
+      ]
+    },
+    "tcp-url": {
+      "patterns": [
+        {
+          "name": "string.unquoted.tcp-address.axiom",
+          "match": "\\btcp://[A-Za-z0-9\\.\\-:/_]+"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.axiom",
+          "match": "\\b[0-9]+(\\.[0-9]+)?\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.axiom",
+          "match": "\\b(true|false)\\b"
+        }
+      ]
+    },
+    "stratum-header": {
+      "patterns": [
+        {
+          "match": "\\b(stratum)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": { "name": "keyword.declaration.stratum.axiom" },
+            "2": { "name": "entity.name.type.stratum.axiom" }
+          }
+        },
+        {
+          "match": "\\b(struct)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": { "name": "keyword.declaration.struct.axiom" },
+            "2": { "name": "entity.name.type.struct.axiom" }
+          }
+        },
+        {
+          "match": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": { "name": "keyword.declaration.function.axiom" },
+            "2": { "name": "entity.name.function.axiom" }
+          }
+        }
+      ]
+    },
+    "with-clauses": {
+      "patterns": [
+        {
+          "match": "\\b(with)\\s+(period)\\s+([0-9]+)\\s+(ms)\\b",
+          "captures": {
+            "1": { "name": "keyword.control.with.axiom" },
+            "2": { "name": "keyword.other.period.axiom" },
+            "3": { "name": "constant.numeric.axiom" },
+            "4": { "name": "keyword.other.unit.axiom" }
+          }
+        },
+        {
+          "match": "\\b(with)\\s+(target)\\b",
+          "captures": {
+            "1": { "name": "keyword.control.with.axiom" },
+            "2": { "name": "keyword.other.target.axiom" }
+          }
+        }
+      ]
+    },
+    "targets": {
+      "patterns": [
+        {
+          "name": "storage.modifier.target.axiom",
+          "match": "(?<=target )\\b(cpu|gpu|quantum|distributed)\\b"
+        }
+      ]
+    },
+    "mailbox-policies": {
+      "patterns": [
+        {
+          "name": "storage.modifier.policy.axiom",
+          "match": "\\b(fifo|keep_latest|drop_oldest)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.axiom",
+          "match": "\\b(number|bool|string|void|qubit|list)\\b"
+        }
+      ]
+    },
+    "control-keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.axiom",
+          "match": "\\b(if|while|for|parfor|in|return|try|catch|finally|spawn|meta|when|rewrite|quantum)\\b"
+        }
+      ]
+    },
+    "channel-keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.channel.axiom",
+          "match": "\\b(send|receive|to|from)\\b"
+        }
+      ]
+    },
+    "declaration-keywords": {
+      "patterns": [
+        {
+          "name": "keyword.declaration.axiom",
+          "match": "\\b(let|input|output|print|set_period|set_target|gpu_kernel)\\b"
+        }
+      ]
+    },
+    "quantum-builtins": {
+      "patterns": [
+        {
+          "name": "support.function.quantum.axiom",
+          "match": "\\b(qubit|h|cnot|measure|bell_pair|qubit_register_size|qubit_probabilities)(?=\\s*\\()"
+        }
+      ]
+    },
+    "stdlib-functions": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.axiom",
+          "match": "\\b(cycle_count|failure_count|restart_count|timeout_count|period_ms|last_cycle_ms|active_spawns|now_ms|timeout_ms|channel_depth|channel_dropped|stratum_name|last_error|restart_policy_name|mailbox_policy_name|has_error|is_supervised|timeout_enabled|observability_enabled|channel_has_data|min|max|clamp|abs)(?=\\s*\\()"
+        }
+      ]
+    },
+    "function-call": {
+      "patterns": [
+        {
+          "name": "entity.name.function.call.axiom",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.axiom",
+          "match": "(==|!=|<=|>=|<|>|=|\\+|\\-|\\*|/|!)"
+        }
+      ]
+    }
+  }
+}

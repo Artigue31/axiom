@@ -1,0 +1,32 @@
+stratum Control
+with period 500 ms
+input events: bool
+output alerts: string
+{
+    // Top-level `let` is persistent state, evaluated once at startup. Runtime
+    // metrics therefore have to be declared with a constant here and refreshed by
+    // assignment below — otherwise this whole control loop keeps reporting the
+    // values it saw on its very first cycle.
+    let depth = 0
+    let hot = false
+    let policy = ""
+    let supervised = false
+    let saturated = 0
+    let timeout = 0
+
+    depth = channel_depth("events")
+    hot = channel_has_data("events")
+    policy = restart_policy_name()
+    supervised = is_supervised()
+    saturated = clamp(depth, 0, 10)
+    timeout = timeout_ms()
+
+    if hot == true {
+        send "events_hot" to alerts
+    }
+
+    print policy
+    print supervised
+    print saturated
+    print timeout
+}

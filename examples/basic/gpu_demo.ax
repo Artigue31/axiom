@@ -1,0 +1,15 @@
+stratum GpuDemo {
+    with period 2000 ms
+    with target gpu
+    {
+        // Les tampons doivent exister avant d'appeler un kernel : deux vecteurs
+        // d'entrée et un tampon de résultat que le kernel vient remplir.
+        let a = [1, 2, 3, 4]
+        let b = [10, 20, 30, 40]
+        let c = []
+
+        gpu_kernel "add_vectors"(a, b, c)
+
+        print c
+    }
+}

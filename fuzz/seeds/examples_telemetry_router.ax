@@ -1,0 +1,30 @@
+stratum Source
+with period 200 ms
+output telemetry: number
+{
+    let value = 0
+    value = value + 5
+    send value to telemetry
+}
+
+stratum Router
+with period 200 ms
+input telemetry: number
+output alerts: string
+output snapshots: number
+{
+    // `bounded` is recomputed every cycle, so it is declared with a constant and
+    // re-assigned: a top-level `let` would freeze it on the first cycle's value.
+    let current = 0
+    let bounded = 0
+    receive current from telemetry
+    bounded = clamp(current, 0, 100)
+    send bounded to snapshots
+
+    if bounded > 25 {
+        send "threshold_crossed" to alerts
+    }
+
+    print min(bounded, 25)
+    print max(bounded, 25)
+}

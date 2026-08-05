@@ -1,0 +1,10 @@
+stratum Loopback
+with target distributed
+with period 500 ms
+output events: number
+{
+    let count = 0
+    count = count + 1
+    send count to events
+    print count
+}

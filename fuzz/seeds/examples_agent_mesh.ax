@@ -1,0 +1,55 @@
+stratum Scout
+with period 250 ms
+output sightings: number
+{
+    let count = 0
+    count = count + 1
+    send count to sightings
+    print count
+}
+
+stratum Planner
+with period 250 ms
+input sightings: number
+output decisions: string
+{
+    // `bounded` is recomputed every cycle, so it is declared with a constant and
+    // re-assigned: a top-level `let` would freeze it on the first cycle's value.
+    let seen = 0
+    let bounded = 0
+    receive seen from sightings
+    bounded = clamp(seen, 0, 100)
+
+    if channel_has_data("sightings") == true {
+        send "advance" to decisions
+    }
+
+    print bounded
+    print cycle_count()
+}
+
+stratum Watchdog
+with period 250 ms
+input decisions: string
+output alerts: string
+{
+    let latest = "idle"
+    receive latest from decisions
+
+    if has_error() == true {
+        send "planner_error" to alerts
+    }
+
+    print restart_policy_name()
+    print latest
+}
+
+stratum Operator
+with period 250 ms
+input alerts: string
+{
+    let latest_alert = "none"
+    receive latest_alert from alerts
+    print latest_alert
+    print mailbox_policy_name()
+}
